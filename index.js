@@ -1,5 +1,15 @@
 import { Client, GatewayIntentBits, Partials, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import fs from 'fs';
+import http from 'http';
+
+// Create a dummy HTTP server for Replit's port check
+const server = http.createServer((req, res) => {
+    res.writeHead(200);
+    res.end('FTI Bot is running!');
+});
+server.listen(process.env.PORT || 5000, () => {
+    console.log('Dummy server listening on port', process.env.PORT || 5000);
+});
 
 const client = new Client({
     intents: [
@@ -75,7 +85,7 @@ function updateStats(userId, isWin, role, totalPlayers) {
 
 const games = {};
 
-client.on('ready', () => {
+client.on('clientReady', () => {
     console.log(`Logged in as ${client.user.tag}!`);
 });
 
