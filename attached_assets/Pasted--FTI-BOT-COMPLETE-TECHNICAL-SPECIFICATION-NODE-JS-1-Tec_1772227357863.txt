@@ -1,0 +1,373 @@
+🕵️ FTI BOT — COMPLETE TECHNICAL SPECIFICATION (NODE.JS)
+
+⸻
+
+1️⃣ Technology Requirements
+• Language: Node.js
+• Library: discord.js v14
+• Database: JSON file (global shared stats across all servers)
+• One active game per guild at a time
+• Global leaderboard shared across all servers
+
+⸻
+
+2️⃣ Global Game State Structure
+
+Each guild must have its own game instance stored in memory:
+games = {
+guildId: {
+hostId,
+channelId,
+requiredPlayers,
+players: [],
+alivePlayers: [],
+imposters: [],
+roles: {},
+votes: {},
+phase,
+day,
+discussionTimer,
+votingTimer,
+voteMessageId,
+discussionMessageId,
+lockedChannelPermissions
+}
+}
+3️⃣ Commands
+
+Prefix: !
+
+Commands required:
+• !start
+• !fti
+• !stats
+• !leaderboard
+
+⸻
+
+4️⃣ !start Command
+
+Sends embed:
+
+Title: “Game Hub”
+
+Description:
+• Welcome message
+• Available games:
+• FTI (Find The Imposter)
+
+No buttons required here.
+
+⸻
+
+5️⃣ !fti Command
+
+Flow:
+1. Check:
+• No game currently running in guild
+2. Ask host to choose number (3–25)
+3. Wait for reply message from same user who used !fti
+4. Validate number if its not 3 till 25 tell them to send correct number and keep asking them correct number till they choose 3 till 25
+5. Create lobby let the person who started !fti join automatically.
+
+⸻
+
+6️⃣ Lobby Phase
+
+Embed shows:
+• Required players
+• Joined players (display names only not usernames)
+• Countdown: 60 seconds
+• Buttons:
+• Join
+• Leave
+• ⁠description 
+
+Rules:
+• Max players = requiredPlayers
+• When requiredPlayers reached → start immediately
+• If timer hits 0 and not enough players → cancel
+7️⃣ Imposter Distribution Logic
+
+Use this rule: 3–6 players → 1 imposter
+7–11 → 2 imposters
+12–18 → 3 imposters
+19–25 → 4 imposters
+All remaining players = Citizens.
+8️⃣ Role Assignment
+• Shuffle players randomly.
+• Assign imposters first.
+• Store in: roles[userId] = "imposter" | "citizen"
+• Store imposters in array.
+
+9️⃣ Role DM System
+
+Send DM to each player:
+
+If Citizen: You are a Citizen.
+Find the imposters.
+If Imposter: You are an Imposter.
+If multiple imposters:
+• DM must include display names of other imposters.
+
+IMPORTANT:
+Use member.displayName
+NOT username.
+
+Do NOT use mentions in DM.
+🔟 10-Second Delay
+
+After all DMs sent:
+
+Send embed in channel:
+
+“Roles have been sent to your DMs.”
+
+Wait exactly 10 seconds.
+
+Then start Discussion Phase.
+11️⃣ Discussion Phase
+
+Timers depend on requiredPlayers:
+3–6 → 30 sec discussion
+7–11 → 60 sec
+12–18 → 200 sec
+19–25 → 200 sec.
+
+Embed must:
+• Mention all alive players
+• Show countdown inside embed
+• Update every second
+
+Chat must be OPEN during discussion.
+
+When timer hits 0:
+• Delete discussion embed
+• Start voting phase.
+
+12️⃣ Voting Phase
+
+Voting timers:
+3–6 → 60 sec vote
+7–11 → 90 sec
+12–18 → 120 sec
+19–25 → 120 sec.
+
+Discussion and voting time will always depend how many players alive not how many joined the game.
+
+Before sending voting embed:
+
+LOCK CHANNEL CHAT:
+
+Set: @everyone SEND_MESSAGES = false.
+Store previous permissions to restore later.
+
+13️⃣ Voting Embed
+
+Embed contains:
+• Countdown
+• Instructions
+
+Buttons:
+• One button per alive player
+• Label must be player’s displayName
+• CustomId should include userId
+
+Split buttons into max 5 rows (5 per row).
+
+14️⃣ Voting Logic
+
+Rules:
+• Each alive player can vote once
+• Store votes in: votes[voterId] = targetId.
+• If all alive players voted before timer ends:
+• Stop countdown immediately
+• Process results.
+
+15️⃣ Vote Reveal
+After voting ends:
+
+Unlock chat.
+
+Send embed:
+
+List of: DisplayName voted for DisplayName.
+
+No mentions here.
+
+Count votes.
+
+Find highest.
+
+16️⃣ Tie Logic
+
+If tie:
+• Identify tied players.
+• Start revote.
+
+Revote Rules:
+• Tied players CANNOT vote.
+• Tied players CANNOT see buttons.
+• Only tied players appear as voting options.
+• Only non-tied alive players can vote.
+
+New countdown same as voting timer.
+
+After revote:
+• Eliminate highest voted.
+
+17️⃣ Elimination
+Send embed:
+
+Title: “Player Eliminated”
+
+Mention eliminated player once.
+
+Reveal role:
+
+Citizen or Imposter.
+
+Remove from alivePlayers.
+
+18️⃣ Win Condition Check
+
+After elimination:
+
+Count: impostersAlive
+citizensAlive.
+
+If impostersAlive == 0:
+→ Citizens win
+
+If impostersAlive >= citizensAlive:
+→ Imposters win
+
+If win:
+• End game
+• Reveal all roles
+• Update stats
+• Delete game instance
+
+Else:
+• Increment day
+• Start new discussion phase.
+
+19️⃣ Global Stats System
+File: fti_stats.json
+
+Structure: {
+"userId": {
+"gamesPlayed": 0,
+"wins": 0,
+"losses": 0,
+"imposterWins": 0,
+"citizenWins": 0,
+"xp": 0,
+"level": 0
+}
+}
+
+GLOBAL across all servers.
+
+Load on startup.
+Save after each game ends.
+
+XP system and leveling up. 
+	Scaling XP Based on Difficulty. 3 to 5 players → +10 XP
+6 to 10 players → +20 XP
+11 to 20 players → +40 XP
+21 to 25 players → +50 XP
+It’s if you win as citizens, if you lose +10.
+3 to 5 players → +13 XP
+6 to 10 players → +27 XP
+11 to 20 players → +52 XP
+21 to 25 players → +70 XP
+
+XP required = 100 + (level ^ 2 × 15)
+Add tiers based on total XP: use ur custom emojis to rank the people.
+
+21️⃣ !stats Command
+
+Shows:
+• Display Name
+• Games Played
+• Wins
+• Losses
+• Imposter Wins
+• Citizen Wins
+• XP
+• Level
+
+Pull from global JSON file.
+
+22️⃣ !leaderboard Command
+
+Sort all users by:
+1. Wins (descending)
+2. XP (descending)
+
+Show top 10 users.
+
+Display format: 1. DisplayName — X Wins — Level Y.
+Must fetch user from Discord by ID to get display name if possible.
+23️⃣ Safety Requirements
+• Prevent multiple games in one guild
+• Prevent double voting
+• Clean intervals after game ends
+• Restore channel permissions if bot crashes
+• Handle DM disabled errors gracefully
+• Prevent button reuse after phase ends.
+• ⁠
+24️⃣ Display Name Rules
+
+Everywhere:
+• Use displayName for UI
+• Only use mention when:
+• Starting discussion
+• Announcing vote phase
+• Declaring elimination
+• Declaring winner
+
+Never show raw user IDs.
+26- Scalability Requirements
+
+Must support:
+• 3–25 players
+• 25 voting buttons max
+• 5 rows per action row
+• Efficient memory handling
+• Multiple servers simultaneously.
+FINAL RESULT
+
+The bot must:
+• Be fully dynamic
+• Support global ranking
+• Handle multi-imposter logic
+• Handle tie revotes
+• Lock/unlock chat
+• Persist stats
+• Use display names
+• Scale cleanly to 25 players.
+• ⁠I want my code to host in discloud so make it hostable in there and fix any errors that can accur. Let language be somali , as it's now so players can get somali instead of English.
+The most important is that make it i can host in discloud.
+So read their documents how they sattle discloud.config and add now.
+
+Remember it’s just discordbot not website , so I don’t need unnecessary stuff just discordbot simple. Under the join amd leave buttons it must have description button asigned , make the buttons pretty like 2raws first raw join and leave as somali the second is the description, leave and join takes half of the embeded msg each while the description takes full length under join and leave.
+When person clicks description it will show text that only the person who clicked can see and it says 🎭 Find The Imposter (FTI)
+
+Ku soo dhawoow ciyaarta maskaxda & khiyaanada ugu kulul Discord-ka! 🔥
+FTI waa game aad ku tijaabin karto garaadkaaga, xeeladdaada, iyo sida aad dadka u akhrisan karto.
+
+👥 Noqo Citizen oo soo hel Imposter-ka…
+🕵🏾 Ama noqo Imposter oo ku dhex milan shacabka adiga oo aan lagu ogaan!
+
+Ku kasbo:
+🏆 Wins
+⭐ XP
+📊 Levels
+🥇 Leaderboard global ah oo aad kula tartamayso dhammaan servers-ka!
+
+Ciyaar kasta waa dagaal maskaxeed. Hal qalad… waad baxday. 😈
+Ma tahay qofka ugu xeel dheer? Mise adigaa lagu khiyaameyn doonaa?
+
+🔥 Ku biir hadda oo muuji awoodaada!
